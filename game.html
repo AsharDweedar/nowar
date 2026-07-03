@@ -1,0 +1,489 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>كسر الضباب</title>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            background: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: 'Noto Sans Arabic', sans-serif;
+        }
+        canvas {
+            border: 1px solid #fff;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas" width="800" height="400"></canvas>
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Screen settings
+        const SCREEN_WIDTH = 800;
+        const SCREEN_HEIGHT = 400;
+        const HOME_WIDTH = 1000;
+        const HOME_HEIGHT = 600;
+        const WORLD_WIDTH = 2000;
+        const WORLD_HEIGHT = 1000;
+        const HOPE_WIDTH = 1500;
+        const HOPE_HEIGHT = 800;
+
+        // Colors
+        const GRAY = '#646464';
+        const DARK_GREEN = '#334D33';
+        const SAND = '#4D4D33';
+        const LIGHT_BROWN = '#8B4513';
+        const YELLOW = '#FFFF99';
+        const RED = '#FF5555';
+        const LIGHT_GREEN = '#64FF64';
+        const WHITE = '#FFFFFF';
+        const BLUE = '#3232C8';
+        const BROWN = '#5C4033';
+
+        // Player
+        const player = {
+            x: 50,
+            y: 200,
+            width: 20,
+            height: 20,
+            speed: 5,
+            hasPendant: true,
+            truthShards: 0,
+            pendantFlash: false
+        };
+
+        // Maps
+        const maps = {
+            home: {
+                width: HOME_WIDTH,
+                height: HOME_HEIGHT,
+                background: LIGHT_BROWN,
+                npcs: [
+                    {
+                        name: 'عمر',
+                        x: 400,
+                        y: 300,
+                        width: 20,
+                        height: 20,
+                        dialog: [
+                            'نوّار: عمر، هل سمعت عن شائعات الظلال؟',
+                            'عمر: نعم، يا نوّار. القرية تعاني من أكاذيبهم!',
+                            'نوّار: ماذا أفعل؟',
+                            'عمر: خذ القلادة وغادر إلى الغابة عبر البوابة. ابحث عن الحقيقة!'
+                        ],
+                        dialogIndex: 0,
+                        givesShard: false
+                    }
+                ],
+                objects: [
+                    { type: 'gate', x: 800, y: 200, width: 30, height: 50, destination: 'forest' }
+                ],
+                obstacles: [
+                    { x: 200, y: 150, width: 50, height: 50 },
+                    { x: 300, y: 300, width: 50, height: 50 }
+                ]
+            },
+            forest: {
+                width: WORLD_WIDTH,
+                height: WORLD_HEIGHT,
+                background: DARK_GREEN,
+                npcs: [
+                    {
+                        name: 'ياسر',
+                        x: 600,
+                        y: 300,
+                        width: 20,
+                        height: 20,
+                        dialog: [
+                            'نوّار: من أنت؟ هل الغابة حقًا ملعونة؟',
+                            'ياسر: أنا ياسر، هربت من قرية الأمل. الظلال ينشرون الأكاذيب.',
+                            'نوّار: لكن المنشورات تقول إن الخارج خطر!',
+                            'ياسر: ابحث عن الضوء في الغابة لتجد شظية الحقيقة، ثم اتجه إلى بوابة قرية الأمل.'
+                        ],
+                        dialogIndex: 0,
+                        givesShard: false
+                    }
+                ],
+                objects: [
+                    { type: 'light', x: 1200, y: 600, width: 30, height: 30, givesShard: true },
+                    { type: 'gate', x: 1800, y: 200, width: 30, height: 50, destination: 'hope', requiresShard: true }
+                ],
+                obstacles: [
+                    { x: 200, y: 150, width: 30, height: 50 },
+                    { x: 300, y: 400, width: 30, height: 50 },
+                    { x: 800, y: 200, width: 30, height: 50 },
+                    { x: 1000, y: 600, width: 30, height: 50 },
+                    { x: 1500, y: 300, width: 30, height: 50 },
+                    { x: 500, y: 500, width: 200, height: 30 },
+                    { x: 900, y: 400, width: 30, height: 200 }
+                ]
+            },
+            hope: {
+                width: HOPE_WIDTH,
+                height: HOPE_HEIGHT,
+                background: SAND,
+                npcs: [
+                    {
+                        name: 'ليلى',
+                        x: 400,
+                        y: 300,
+                        width: 20,
+                        height: 20,
+                        dialog: [
+                            'نوّار: هل أنتِ من هذه القرية؟',
+                            'ليلى: أنا ليلى. نحن نحاول مقاومة الظلال سرًا.',
+                            'نوّار: لكن الظلال تحمينا، أليس كذلك؟',
+                            'ليلى: لا، إنهم يكذبون! ابحث في البئر للحصول على شظية الحقيقة.'
+                        ],
+                        dialogIndex: 0,
+                        givesShard: false
+                    },
+                    {
+                        name: 'الظل المزيف',
+                        x: 700,
+                        y: 200,
+                        width: 20,
+                        height: 20,
+                        dialog: [
+                            'نوّار: من أنت؟',
+                            'الظل المزيف: أنا صديق، الظلال تحميكم. ارجع إلى قريتك!',
+                            'نوّار: لكن القلادة لا تتوهج... أنت تكذب!',
+                            { text: 'اتهم الظل بالكذب', action: () => setShadowDialog() },
+                            { text: 'صدّقه', action: () => setShadowMislead() }
+                        ],
+                        dialogIndex: 0,
+                        givesShard: false
+                    }
+                ],
+                objects: [
+                    { type: 'well', x: 600, y: 400, width: 30, height: 30, givesShard: true }
+                ],
+                obstacles: [
+                    { x: 300, y: 200, width: 50, height: 50 },
+                    { x: 500, y: 300, width: 50, height: 50 }
+                ]
+            }
+        };
+
+        // Game state
+        let currentMap = 'home';
+        let truthShards = player.truthShards;
+        let fogAlpha = 120 - (truthShards * 40);
+        let dialogActive = false;
+        let dialogText = '';
+        let dialogOptions = [];
+        let shadowTimer = 0;
+        let shadowMessage = '';
+        let guideMessage = 'استكشف قريتك، تحدث إلى عمر، ثم اتجه إلى البوابة لدخول الغابة.';
+        let guideTimer = Date.now();
+
+        // Input handling
+        const keys = {};
+        document.addEventListener('keydown', (e) => keys[e.key] = true);
+        document.addEventListener('keyup', (e) => keys[e.key] = false);
+        canvas.addEventListener('click', (e) => {
+            if (!dialogActive) return;
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+            dialogOptions.forEach((option, i) => {
+                if (mouseX >= 100 + i * 120 && mouseX <= 200 + i * 120 && mouseY >= 340 && mouseY <= 370) {
+                    option.action();
+                }
+            });
+        });
+
+        // Functions
+        function setShadowDialog() {
+            dialogText = 'نوّار: أنت كاذب! القلادة تكشف الحقيقة!';
+            dialogOptions = [{ text: 'التالي', action: endDialog }];
+            dialogActive = true;
+        }
+
+        function setShadowMislead() {
+            dialogText = 'نوّار: ربما أنت محق... لكن شيء ما غريب.';
+            dialogOptions = [{ text: 'التالي', action: endDialog }];
+            dialogActive = true;
+        }
+
+        function endDialog() {
+            dialogActive = false;
+            dialogText = '';
+            dialogOptions = [];
+        }
+
+        function handleDialog(npc) {
+            npc.dialogIndex++;
+            if (npc.dialogIndex < npc.dialog.length) {
+                const dialogItem = npc.dialog[npc.dialogIndex];
+                if (typeof dialogItem === 'object') {
+                    dialogText = dialogItem.text;
+                    dialogOptions = [{ text: dialogItem.text, action: dialogItem.action }];
+                } else {
+                    dialogText = dialogItem;
+                    dialogOptions = [{ text: 'التالي', action: () => handleDialog(npc) }];
+                }
+                dialogActive = true;
+            } else {
+                npc.dialogIndex = 0;
+                dialogActive = false;
+            }
+        }
+
+        function handleLight(obj) {
+            if (obj.givesShard) {
+                dialogText = 'منشورات الظلال: أي من هذه الحقيقة؟';
+                dialogOptions = [
+                    { text: 'الغابة ملعونة', action: wrongAnswer },
+                    { text: 'الحقيقة في الضوء', action: () => correctAnswer(obj) },
+                    { text: 'ابقَ في قريتك', action: wrongAnswer }
+                ];
+                dialogActive = true;
+            } else {
+                dialogText = 'لقد جمعت الشظية من هذا الضوء بالفعل!';
+                dialogOptions = [{ text: 'التالي', action: endDialog }];
+                dialogActive = true;
+            }
+        }
+
+        function handleWell(obj) {
+            if (obj.givesShard) {
+                dialogText = 'ليلى: اختر الحقيقة بعناية!\nمنشورات الظلال: أي من هذه صحيح؟';
+                dialogOptions = [
+                    { text: 'الظلال تحميكم', action: wrongAnswer },
+                    { text: 'قرية الأمل حرة', action: () => correctAnswer(obj) },
+                    { text: 'لا أحد يقاوم', action: wrongAnswer }
+                ];
+                dialogActive = true;
+            } else {
+                dialogText = 'لقد جمعت الشظية من هذا البئر بالفعل!';
+                dialogOptions = [{ text: 'التالي', action: endDialog }];
+                dialogActive = true;
+            }
+        }
+
+        function correctAnswer(obj) {
+            if (obj.givesShard) {
+                truthShards++;
+                obj.givesShard = false;
+                fogAlpha = Math.max(30, fogAlpha - 40);
+                dialogText = 'نوّار: لقد حصلت على شظية الحقيقة!';
+                dialogOptions = [{ text: 'التالي', action: endDialog }];
+                dialogActive = true;
+            } else {
+                dialogActive = false;
+            }
+        }
+
+        function wrongAnswer() {
+            shadowMessage = 'همسات الظل: أنت مخطئ! حاول مجددًا.';
+            dialogActive = false;
+        }
+
+        function handleGate(obj) {
+            if (obj.requiresShard && truthShards < 1) {
+                dialogText = `نوّار: أحتاج إلى شظية الحقيقة من ${currentMap === 'forest' ? 'الضوء في الغابة' : 'البئر في قرية الأمل'} أولاً!`;
+                dialogOptions = [{ text: 'التالي', action: endDialog }];
+                dialogActive = true;
+            } else {
+                dialogText = 'همسات الظل: لا تعبر! الخارج موت!\nنوّار: القلادة تتوهج...';
+                dialogOptions = [
+                    { text: 'أعبر البوابة', action: () => transitionMap(obj.destination) },
+                    { text: 'أعود', action: endDialog }
+                ];
+                dialogActive = true;
+            }
+        }
+
+        function transitionMap(destination) {
+            dialogActive = false;
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+            ctx.fillStyle = WHITE;
+            ctx.font = '24px "Noto Sans Arabic"';
+            ctx.textAlign = 'right';
+            const text = destination === 'forest' ? 'غادر نوّار قريته، متجهًا إلى الغابة بحثًا عن الحقيقة...' :
+                         destination === 'hope' ? 'اقترب نوّار من قرية الأمل، والقلادة توهجت بنور أقوى...' :
+                         'عاد نوّار إلى قريته، لكنه مصمم على كشف الحقيقة...';
+            ctx.fillText(text, SCREEN_WIDTH - 100, 200);
+            setTimeout(() => {
+                currentMap = destination;
+                player.x = 50;
+                player.y = 200;
+            }, 3000);
+        }
+
+        // Game loop
+        function gameLoop() {
+            // Player movement
+            let newX = player.x, newY = player.y;
+            if (keys['ArrowUp'] && player.y > 0) newY -= player.speed;
+            if (keys['ArrowDown'] && player.y < maps[currentMap].height - player.height) newY += player.speed;
+            if (keys['ArrowLeft'] && player.x > 0) newX -= player.speed;
+            if (keys['ArrowRight'] && player.x < maps[currentMap].width - player.width) newX += player.speed;
+
+            // Collision check
+            const playerRect = { x: newX, y: newY, width: player.width, height: player.height };
+            let collision = false;
+            maps[currentMap].obstacles.forEach(obstacle => {
+                if (newX < obstacle.x + obstacle.width && newX + player.width > obstacle.x &&
+                    newY < obstacle.y + obstacle.height && newY + player.height > obstacle.y) {
+                    collision = true;
+                }
+            });
+            if (!collision) {
+                player.x = newX;
+                player.y = newY;
+            }
+
+            // Update camera
+            const cameraX = Math.max(0, Math.min(player.x - SCREEN_WIDTH / 2, maps[currentMap].width - SCREEN_WIDTH));
+            const cameraY = Math.max(0, Math.min(player.y - SCREEN_HEIGHT / 2, maps[currentMap].height - SCREEN_HEIGHT));
+
+            // Pendant flash
+            player.pendantFlash = Date.now() % 500 < 250;
+
+            // Shadow whispers
+            if (Math.random() < 0.01 && !dialogActive) {
+                shadowMessage = currentMap === 'home' ? 'همسات الظل: ابقَ في قريتك، لا تغادر!' :
+                                currentMap === 'forest' ? 'همسات الظل: ارجع! الغابة ملعونة!' :
+                                'همسات الظل: لا أمل هنا!';
+                shadowTimer = Date.now();
+            }
+
+            // Draw
+            ctx.fillStyle = maps[currentMap].background;
+            ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+
+            // Draw obstacles
+            maps[currentMap].obstacles.forEach(obstacle => {
+                if (obstacle.x + obstacle.width > cameraX && obstacle.x < cameraX + SCREEN_WIDTH &&
+                    obstacle.y + obstacle.height > cameraY && obstacle.y < cameraY + SCREEN_HEIGHT) {
+                    ctx.fillStyle = LIGHT_GREEN;
+                    ctx.fillRect(obstacle.x - cameraX, obstacle.y - cameraY, obstacle.width, obstacle.height);
+                }
+            });
+
+            // Draw objects
+            maps[currentMap].objects.forEach(obj => {
+                if (obj.x + obj.width > cameraX && obj.x < cameraX + SCREEN_WIDTH &&
+                    obj.y + obj.height > cameraY && obj.y < cameraY + SCREEN_HEIGHT) {
+                    ctx.fillStyle = obj.type === 'light' ? YELLOW : obj.type === 'gate' ? BROWN : BLUE;
+                    ctx.fillRect(obj.x - cameraX, obj.y - cameraY, obj.width, obj.height);
+                    ctx.fillStyle = WHITE;
+                    ctx.font = '20px "Noto Sans Arabic"';
+                    ctx.textAlign = 'right';
+                    const text = obj.type === 'light' ? 'الضوء' : obj.type === 'gate' ? 'البوابة' : 'البئر';
+                    ctx.fillText(text, obj.x - cameraX + obj.width, obj.y - cameraY - 5);
+                }
+            });
+
+            // Draw NPCs
+            maps[currentMap].npcs.forEach(npc => {
+                if (npc.x + npc.width > cameraX && npc.x < cameraX + SCREEN_WIDTH &&
+                    npc.y + npc.height > cameraY && npc.y < cameraY + SCREEN_HEIGHT) {
+                    ctx.fillStyle = RED;
+                    ctx.fillRect(npc.x - cameraX, npc.y - cameraY, npc.width, npc.height);
+                    ctx.fillStyle = WHITE;
+                    ctx.font = '20px "Noto Sans Arabic"';
+                    ctx.textAlign = 'right';
+                    ctx.fillText(npc.name, npc.x - cameraX + npc.width, npc.y - cameraY - 5);
+                }
+            });
+
+            // Draw player
+            ctx.fillStyle = player.hasPendant && player.pendantFlash ? YELLOW : GRAY;
+            ctx.fillRect(player.x - cameraX, player.y - cameraY, player.width, player.height);
+
+            // Draw fog
+            ctx.fillStyle = `rgba(0, 0, 0, ${fogAlpha / 255})`;
+            ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+
+            // Draw HUD
+            ctx.fillStyle = WHITE;
+            ctx.font = '24px "Noto Sans Arabic"';
+            ctx.textAlign = 'right';
+            ctx.fillText(`شظايا الحقيقة: ${truthShards}`, SCREEN_WIDTH - 10, 30);
+
+            // Draw shadow message
+            if (shadowTimer > 0 && Date.now() - shadowTimer < 3000) {
+                ctx.fillStyle = WHITE;
+                ctx.font = '24px "Noto Sans Arabic"';
+                ctx.textAlign = 'right';
+                ctx.fillText(shadowMessage, SCREEN_WIDTH - 100, 50);
+            }
+
+            // Draw guide message
+            if (Date.now() - guideTimer < 10000) {
+                ctx.fillStyle = WHITE;
+                ctx.font = '24px "Noto Sans Arabic"';
+                ctx.textAlign = 'right';
+                ctx.fillText(guideMessage, SCREEN_WIDTH - 200, 100);
+            }
+
+            // Draw dialog
+            if (dialogActive) {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+                ctx.fillRect(100, 280, 600, 120);
+                if (typeof dialogText === 'string') {
+                    ctx.fillStyle = WHITE;
+                    ctx.font = '24px "Noto Sans Arabic"';
+                    ctx.textAlign = 'right';
+                    const lines = dialogText.split('\n');
+                    lines.forEach((line, i) => {
+                        ctx.fillText(line, SCREEN_WIDTH - 110, 290 + i * 30);
+                    });
+                }
+                dialogOptions.forEach((option, i) => {
+                    ctx.fillStyle = 'rgba(0, 100, 0, 0.8)';
+                    ctx.fillRect(100 + i * 120, 340, 100, 30);
+                    ctx.fillStyle = WHITE;
+                    ctx.font = '20px "Noto Sans Arabic"';
+                    ctx.textAlign = 'right';
+                    ctx.fillText(option.text, 190 + i * 120, 360);
+                });
+            }
+
+            // Check interactions
+            if (!dialogActive) {
+                const playerRect = { x: player.x, y: player.y, width: player.width, height: player.height };
+                for (const npc of maps[currentMap].npcs) {
+                    if (playerRect.x < npc.x + npc.width && playerRect.x + playerRect.width > npc.x &&
+                        playerRect.y < npc.y + npc.height && playerRect.y + playerRect.height > npc.y) {
+                        dialogActive = true;
+                        dialogText = npc.dialog[npc.dialogIndex];
+                        dialogOptions = [{ text: 'التالي', action: () => handleDialog(npc) }];
+                        break;
+                    }
+                }
+                for (const obj of maps[currentMap].objects) {
+                    if (playerRect.x < obj.x + obj.width && playerRect.x + playerRect.width > obj.x &&
+                        playerRect.y < obj.y + obj.height && playerRect.y + playerRect.height > obj.y) {
+                        if (obj.type === 'light' && player.hasPendant) {
+                            handleLight(obj);
+                        } else if (obj.type === 'gate' && player.hasPendant) {
+                            handleGate(obj);
+                        } else if (obj.type === 'well' && player.hasPendant) {
+                            handleWell(obj);
+                        }
+                        break;
+                    }
+                }
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Start game loop
+        gameLoop();
+    </script>
+</body>
+</html>
